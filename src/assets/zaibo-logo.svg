@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 520 160" role="img" aria-label="在播 logo">
+  <defs>
+    <linearGradient id="lamp" x1="0" x2="1" y1="0" y2="1">
+      <stop offset="0" stop-color="#F2C879"/>
+      <stop offset="1" stop-color="#88C9B9"/>
+    </linearGradient>
+  </defs>
+  <rect x="10" y="12" width="136" height="136" rx="34" fill="#24324A"/>
+  <rect x="36" y="38" width="84" height="66" rx="14" fill="#FFF2CC" opacity=".95"/>
+  <path d="M72 57l30 18-30 18z" fill="#24324A"/>
+  <circle cx="118" cy="42" r="10" fill="#D98AA7"/>
+  <path d="M40 122c24-18 52-18 76 0" fill="none" stroke="url(#lamp)" stroke-width="10" stroke-linecap="round"/>
+  <text x="178" y="92" font-family="Inter, 'Microsoft YaHei', Arial, sans-serif" font-size="58" font-weight="850" fill="#24324A">在播</text>
+  <text x="182" y="128" font-family="Inter, Arial, sans-serif" font-size="20" font-weight="700" fill="#7D746A">lo-fi live room</text>
+</svg>

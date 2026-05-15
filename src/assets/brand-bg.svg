@@ -1,0 +1,29 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1600 900" preserveAspectRatio="none">
+  <defs>
+    <linearGradient id="bg" x1="0" x2="1" y1="0" y2="1">
+      <stop offset="0" stop-color="#F3EEE7"/>
+      <stop offset=".5" stop-color="#F8EFE4"/>
+      <stop offset="1" stop-color="#EAF4F0"/>
+    </linearGradient>
+    <radialGradient id="lamp" cx=".18" cy=".18" r=".4">
+      <stop offset="0" stop-color="#F2C879" stop-opacity=".48"/>
+      <stop offset="1" stop-color="#F2C879" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="night" cx=".86" cy=".08" r=".45">
+      <stop offset="0" stop-color="#24324A" stop-opacity=".18"/>
+      <stop offset="1" stop-color="#24324A" stop-opacity="0"/>
+    </radialGradient>
+  </defs>
+  <rect width="1600" height="900" fill="url(#bg)"/>
+  <rect width="1600" height="900" fill="url(#lamp)"/>
+  <rect width="1600" height="900" fill="url(#night)"/>
+  <g opacity=".18" fill="none" stroke="#7D746A" stroke-width="1">
+    <path d="M0 700c180-80 320-80 500-20s350 70 520-15 350-82 580-10"/>
+    <path d="M0 760c180-58 330-52 500-8s360 48 530-15 350-55 570-2"/>
+  </g>
+  <g opacity=".12" fill="#24324A">
+    <rect x="1110" y="180" width="240" height="150" rx="22"/>
+    <rect x="1150" y="220" width="160" height="18" rx="9" fill="#F2C879"/>
+    <rect x="1150" y="258" width="120" height="12" rx="6"/>
+  </g>
+</svg>
