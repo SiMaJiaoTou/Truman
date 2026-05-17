@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from "react";
+import React, { useEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
 import {
   AlertTriangle,
@@ -6,20 +6,22 @@ import {
   CheckCircle2,
   ChevronRight,
   CircleStop,
-  Eye,
+  Clapperboard,
+  FileText,
   KeyRound,
   Loader2,
   Maximize2,
   MessageSquareText,
-  Mic2,
+  MonitorUp,
+  Plus,
   Play,
-  Radio,
   RefreshCw,
   Save,
-  Settings,
-  ShieldCheck,
+  Sparkles,
   Trophy,
+  Upload,
   Users,
+  WandSparkles,
   XCircle,
 } from "lucide-react";
 import "./styles.css";
@@ -70,6 +72,11 @@ function categoryName(key) {
   return categories.find((item) => item[0] === key)?.[1] || key;
 }
 
+function avatarText(value = "") {
+  const compact = String(value).replace(/\s+/g, "");
+  return compact.slice(0, 1) || "观";
+}
+
 function App() {
   if (!api) {
     return (
@@ -91,6 +98,8 @@ function SetupWindow() {
   const [saving, setSaving] = useState(false);
   const [starting, setStarting] = useState(false);
   const [error, setError] = useState("");
+  const [sourceError, setSourceError] = useState("");
+  const [refreshingSources, setRefreshingSources] = useState(false);
   const [sources, setSources] = useState([]);
   const [audienceProfiles, setAudienceProfiles] = useState([]);
   const [selectedAudienceIds, setSelectedAudienceIds] = useState([]);
@@ -112,15 +121,21 @@ function SetupWindow() {
   });
 
   useEffect(() => {
-    Promise.all([api.getInitialState(), api.getSources()])
-      .then(([state, captureSources]) => {
+    api.getInitialState()
+      .then(async (state) => {
         setProfile(state.profile);
         setAudienceProfiles(state.audienceProfiles || []);
         setSelectedAudienceIds((state.audienceProfiles || []).slice(0, 2).map((item) => item.id));
         setSettings((current) => ({ ...current, ...state.settings, apiKey: "" }));
-        setSources(captureSources);
-        if (!state.settings.captureSourceId && captureSources[0]) {
-          setSettings((current) => ({ ...current, captureSourceId: captureSources[0].id }));
+        try {
+          const captureSources = await api.getSources();
+          setSources(captureSources);
+          setSourceError("");
+          if (!state.settings.captureSourceId && captureSources[0]) {
+            setSettings((current) => ({ ...current, captureSourceId: captureSources[0].id }));
+          }
+        } catch (err) {
+          setSourceError(err.message || "画面源读取失败");
         }
       })
       .catch((err) => setError(err.message))
@@ -128,8 +143,35 @@ function SetupWindow() {
   }, []);
 
   const selectedAudienceProfiles = audienceProfiles.filter((item) => selectedAudienceIds.includes(item.id));
-  const canStart = stream.title.trim() && stream.goal.trim() && selectedAudienceProfiles.length > 0 && (settings.apiKey.trim() || settings.hasApiKey);
+  const hasApiKey = Boolean(settings.apiKey.trim() || settings.hasApiKey);
+  const hasCaptureSource = Boolean(settings.captureSourceId && sources.length);
+  const checklist = [
+    { ok: Boolean(stream.title.trim()), text: "直播标题已填写", tab: "goal" },
+    { ok: Boolean(stream.goal.trim()), text: "直播目标已填写", tab: "goal" },
+    { ok: selectedAudienceProfiles.length > 0, text: `已选择 ${selectedAudienceProfiles.length} 个观众画像`, tab: "audience" },
+    { ok: hasApiKey, text: "服务密钥已配置", tab: "ai" },
+    { ok: hasCaptureSource, text: hasCaptureSource ? "已选择画面源" : "需要选择画面源", tab: "ai" },
+  ];
+  const nextMissing = checklist.find((item) => !item.ok);
+  const canStart = checklist.every((item) => item.ok);
   const selectedSource = sources.find((source) => source.id === settings.captureSourceId) || sources[0];
+
+  const refreshSources = async () => {
+    setRefreshingSources(true);
+    setSourceError("");
+    try {
+      const captureSources = await api.getSources();
+      setSources(captureSources);
+      if (!captureSources.some((source) => source.id === settings.captureSourceId)) {
+        setSettings((current) => ({ ...current, captureSourceId: captureSources[0]?.id || "" }));
+      }
+      if (!captureSources.length) setSourceError("没有读取到可用画面源。");
+    } catch (err) {
+      setSourceError(err.message || "画面源读取失败");
+    } finally {
+      setRefreshingSources(false);
+    }
+  };
 
   const saveAll = async () => {
     setSaving(true);
@@ -178,20 +220,30 @@ function SetupWindow() {
           </div>
         </div>
         <button className="secondary" onClick={saveAll} disabled={saving}>
-          {saving ? <Loader2 className="spin" size={16} /> : <Save size={16} />}
+          <IconBadge icon={saving ? Loader2 : Save} spin={saving} />
           保存配置
         </button>
       </header>
 
       {error && <ErrorBanner message={error} />}
+      {sourceError && (
+        <NoticeBanner
+          icon={AlertTriangle}
+          title="画面源暂时不可用"
+          text={`${sourceError} 请确认系统屏幕录制权限后刷新画面源。`}
+          action="刷新画面源"
+          busy={refreshingSources}
+          onAction={refreshSources}
+        />
+      )}
 
       <section className="setup-layout">
         <aside className="tab-rail">
-          <TabButton active={tab === "goal"} icon={Radio} title="开播计划" text="标题、目标、时长" onClick={() => setTab("goal")} />
+          <TabButton active={tab === "goal"} icon={Clapperboard} title="开播计划" text="标题、目标、时长" onClick={() => setTab("goal")} />
           <TabButton active={tab === "creator"} icon={Trophy} title="主播档案" text="昵称、粉丝、口碑" onClick={() => setTab("creator")} />
           <TabButton active={tab === "audience"} icon={Users} title="观众人群" text="提示词、导入导出" onClick={() => setTab("audience")} />
-          <TabButton active={tab === "ai"} icon={KeyRound} title="连接设置" text="服务、模型、画面源" onClick={() => setTab("ai")} />
-          <TabButton active={tab === "preview"} icon={Eye} title="画面预览" text="开播前确认" onClick={() => setTab("preview")} />
+          <TabButton active={tab === "ai"} icon={WandSparkles} title="连接设置" text="服务、模型、画面源" onClick={() => setTab("ai")} />
+          <TabButton active={tab === "preview"} icon={MonitorUp} title="画面预览" text="开播前确认" onClick={() => setTab("preview")} />
         </aside>
 
         <section className="panel tab-panel">
@@ -225,6 +277,20 @@ function SetupWindow() {
                     <option value={180}>3 小时</option>
                   </select>
                 </label>
+              </div>
+              <div className="goal-snapshot">
+                <div>
+                  <span>本场类型</span>
+                  <strong>{categoryName(stream.category)}</strong>
+                </div>
+                <div>
+                  <span>目标时长</span>
+                  <strong>{stream.targetMinutes} 分钟</strong>
+                </div>
+                <div>
+                  <span>今晚观众</span>
+                  <strong>{selectedAudienceProfiles.length || 0} 组</strong>
+                </div>
               </div>
             </div>
           )}
@@ -307,13 +373,14 @@ function SetupWindow() {
                 <input type="password" value={settings.apiKey} placeholder={settings.hasApiKey ? "已保存，留空则继续使用" : "Bearer token"} onChange={(e) => setSettings({ ...settings, apiKey: e.target.value })} />
               </label>
               <div className="key-state" data-ready={settings.hasApiKey || Boolean(settings.apiKey)}>
-                <KeyRound size={16} />
+                <IconBadge icon={KeyRound} />
                 {settings.hasApiKey || settings.apiKey ? "服务密钥已配置" : "必须配置服务密钥才能开播"}
               </div>
               <div className="field-row">
                 <label>
                   画面源
-                  <select value={settings.captureSourceId} onChange={(e) => setSettings({ ...settings, captureSourceId: e.target.value })}>
+                  <select value={settings.captureSourceId} onChange={(e) => setSettings({ ...settings, captureSourceId: e.target.value })} disabled={!sources.length}>
+                    {!sources.length && <option value="">未读取到画面源</option>}
                     {sources.map((source) => <option key={source.id} value={source.id}>{source.name}</option>)}
                   </select>
                 </label>
@@ -331,8 +398,8 @@ function SetupWindow() {
                 <input type="checkbox" checked={settings.thinkingDisabled !== false} onChange={(e) => setSettings({ ...settings, thinkingDisabled: e.target.checked })} />
                 关闭深度思考，降低互动延迟
               </label>
-              <button className="secondary" onClick={() => api.getSources().then(setSources)}>
-                <RefreshCw size={16} />
+              <button className="secondary" onClick={refreshSources} disabled={refreshingSources}>
+                <IconBadge icon={RefreshCw} spin={refreshingSources} />
                 刷新画面源
               </button>
             </div>
@@ -345,14 +412,28 @@ function SetupWindow() {
                 <h1>开播前确认观众看到的内容</h1>
               </div>
               <ObsPreview source={selectedSource} session={stream} profile={profile} />
-              <div className="source-grid">
-                {sources.map((source) => (
-                  <button className="source-tile" data-active={settings.captureSourceId === source.id} key={source.id} onClick={() => setSettings({ ...settings, captureSourceId: source.id })}>
-                    <img src={source.thumbnail} alt="" />
-                    <span>{source.name}</span>
+              {sources.length ? (
+                <div className="source-grid">
+                  {sources.map((source) => (
+                    <button className="source-tile" data-active={settings.captureSourceId === source.id} key={source.id} onClick={() => setSettings({ ...settings, captureSourceId: source.id })}>
+                      <img src={source.thumbnail} alt="" />
+                      <span>{source.name}</span>
+                    </button>
+                  ))}
+                </div>
+              ) : (
+                <div className="empty-source-panel">
+                  <AlertTriangle size={18} />
+                  <div>
+                    <strong>还没有可用画面源</strong>
+                    <span>授权屏幕录制权限后刷新，这里会显示可选窗口和屏幕。</span>
+                  </div>
+                  <button className="secondary" onClick={refreshSources} disabled={refreshingSources}>
+                    <IconBadge icon={refreshingSources ? Loader2 : RefreshCw} spin={refreshingSources} />
+                    刷新
                   </button>
-                ))}
-              </div>
+                </div>
+              )}
             </div>
           )}
         </section>
@@ -362,22 +443,23 @@ function SetupWindow() {
             <span>开播检查</span>
             <h2>{stream.title || "还没有直播标题"}</h2>
           </div>
-          <Checklist ok={Boolean(stream.title.trim())} text="直播标题已填写" />
-          <Checklist ok={Boolean(stream.goal.trim())} text="直播目标已填写" />
-          <Checklist ok={selectedAudienceProfiles.length > 0} text={`已选择 ${selectedAudienceProfiles.length} 个观众画像`} />
-          <Checklist ok={Boolean(settings.apiKey.trim() || settings.hasApiKey)} text="服务密钥已配置" />
-          <Checklist ok={Boolean(settings.captureSourceId)} text="已选择画面源" />
+          {checklist.map((item) => (
+            <Checklist ok={item.ok} text={item.text} key={item.text} onClick={() => setTab(item.tab)} />
+          ))}
 
           <div className="launch-profile">
-              <span>主播</span>
+            <span>主播</span>
             <strong>{profile.nickname || "未命名主播"}</strong>
             <p>{profile.fans.toLocaleString()} 粉 · 口碑 {profile.reputation} · Lv.{profile.level}</p>
           </div>
+          <div className="next-step" data-ready={!nextMissing}>
+            {nextMissing ? `下一步：${nextMissing.text.replace("需要", "选择")}` : "准备好了，可以开播"}
+          </div>
 
           <button className="start-button" onClick={start} disabled={!canStart || starting}>
-            {starting ? <Loader2 className="spin" size={18} /> : <Play size={18} />}
+            <IconBadge icon={starting ? Loader2 : Play} spin={starting} />
             开始直播
-            <ChevronRight size={18} />
+            <ChevronRight className="button-tail-icon" size={18} />
           </button>
         </aside>
       </section>
@@ -405,13 +487,18 @@ function LiveWindow() {
   const latest = session.analyses?.[session.analyses.length - 1];
   const comments = session.comments || [];
   const likeStats = getLikeStats(session);
+  const queueCount = session.commentQueue?.length || 0;
+  const visibleComments = comments.slice(0, 80);
+  const progress = Math.min(100, Math.round((session.elapsedSec / Math.max(1, session.targetMinutes * 60)) * 100));
+  const statusLabel = session.status === "error" ? "画面异常" : queueCount ? "弹幕入场中" : comments.length ? "直播中" : "连接中";
 
   return (
     <main className={`live-shell ${compact ? "compact" : ""}`}>
       <header className="live-header">
-        <div>
+        <div className="live-room-title">
           <span className="live-badge"><i />LIVE</span>
-          <strong>{session.currentViewers.toLocaleString()} 在线</strong>
+          <strong>{session.currentViewers.toLocaleString()}</strong>
+          <em>在线</em>
         </div>
         <div className="live-actions">
           <button title="切换尺寸" onClick={() => {
@@ -424,8 +511,12 @@ function LiveWindow() {
       </header>
 
       <section className="live-meta">
-        <h1>{session.title}</h1>
-        <p>{categoryName(session.category)} · {formatTime(session.elapsedSec)} · 目标 {session.targetMinutes} 分钟</p>
+        <div>
+          <h1>{session.title}</h1>
+          <p>{categoryName(session.category)} · {formatTime(session.elapsedSec)} · 目标 {session.targetMinutes} 分钟</p>
+        </div>
+        <span className="live-status-pill" data-state={session.status}>{statusLabel}</span>
+        <i className="live-progress"><b style={{ width: `${progress}%` }} /></i>
       </section>
 
       {session.status === "error" && session.errors?.[0] && (
@@ -437,7 +528,7 @@ function LiveWindow() {
 
       {!compact && (
         <section className="analysis-box">
-          <div className="reaction-row">
+          <div className="live-stats-row">
             <div>
               <span>赞</span>
               <strong>{likeStats.likes.toLocaleString()}</strong>
@@ -446,20 +537,43 @@ function LiveWindow() {
               <span>踩</span>
               <strong>{likeStats.dislikes.toLocaleString()}</strong>
             </div>
+            <div>
+              <span>峰值在线</span>
+              <strong>{Math.max(session.peakViewers || 0, session.currentViewers || 0).toLocaleString()}</strong>
+            </div>
+          </div>
+          <div className="live-signal-grid">
+            <Score label="贴题" value={session.matchScoreAvg || latest?.matchScore || 0} />
+            <Score label="专注" value={session.focusScoreAvg || latest?.focusScore || 0} />
+          </div>
+          <div className="live-insight">
+            <span>{latest?.activityType || session.audienceMood || "等待画面分析"}</span>
+            <p>{latest?.screenSummary || "开播后会根据画面变化生成观众反馈。"}</p>
           </div>
         </section>
       )}
 
       <section className="comment-stream">
-        {comments.length ? comments.map((comment) => (
+        <div className="comment-stream-head">
+          <span><MessageSquareText size={13} />弹幕</span>
+          <strong>{queueCount ? `${queueCount} 条排队中` : `${comments.length} 条已显示`}</strong>
+        </div>
+        {visibleComments.length ? visibleComments.map((comment) => (
           <article className="live-comment" data-sentiment={comment.sentiment} key={comment.id}>
-            <span>{formatClock(comment.at)} · {comment.username || comment.viewerType}</span>
-            <p>{comment.text}</p>
+            <span className="comment-avatar">{avatarText(comment.username || comment.viewerType)}</span>
+            <div>
+              <header>
+                <strong>{comment.username || comment.viewerType || "观众"}</strong>
+                <time>{formatClock(comment.at)}</time>
+              </header>
+              <p>{comment.text}</p>
+            </div>
           </article>
         )) : (
           <div className="empty-live">
             <Loader2 className="spin" size={20} />
-            {session.commentQueue?.length ? `弹幕通道已接入，${session.commentQueue.length} 条互动正在进入直播间` : "弹幕通道连接中，稍后开始显示观众互动"}
+            <strong>{queueCount ? "弹幕正在进入直播间" : "弹幕通道连接中"}</strong>
+            <span>{queueCount ? `${queueCount} 条互动将按真实节奏出现` : "画面完成第一次分析后，观众会开始发言"}</span>
           </div>
         )}
       </section>
@@ -491,7 +605,7 @@ function ReportWindow() {
           <p>{categoryName(session.category)} · {formatTime(session.elapsedSec)}</p>
         </div>
         <button className="secondary" onClick={api.openSetup}>
-          <Radio size={16} />
+          <IconBadge icon={Clapperboard} />
           开下一场
         </button>
       </header>
@@ -499,7 +613,7 @@ function ReportWindow() {
       <section className="report-metrics">
         <ReportMetric icon={Users} label="平均在线" value={session.averageViewers} />
         <ReportMetric icon={BarChart3} label="最高在线" value={session.peakViewers} />
-        <ReportMetric icon={MessageSquareText} label="赞 / 踩" value={`${likeStats.likes} / ${likeStats.dislikes}`} />
+        <ReportMetric icon={Sparkles} label="赞 / 踩" value={`${likeStats.likes} / ${likeStats.dislikes}`} />
         <ReportMetric icon={Trophy} label="净涨粉" value={`${session.netFans >= 0 ? "+" : ""}${session.netFans}`} />
       </section>
 
@@ -568,10 +682,36 @@ function ErrorBanner({ message }) {
   );
 }
 
+function NoticeBanner({ icon: Icon, title, text, action, busy, onAction }) {
+  return (
+    <div className="notice-banner">
+      <IconBadge icon={Icon} tone="warning" />
+      <div>
+        <strong>{title}</strong>
+        <span>{text}</span>
+      </div>
+      {action && (
+        <button className="secondary" onClick={onAction} disabled={busy}>
+          <IconBadge icon={busy ? Loader2 : RefreshCw} spin={busy} />
+          {action}
+        </button>
+      )}
+    </div>
+  );
+}
+
+function IconBadge({ icon: Icon, tone = "default", spin = false }) {
+  return (
+    <span className="icon-badge" data-tone={tone}>
+      <Icon className={spin ? "spin" : ""} size={15} strokeWidth={2.2} />
+    </span>
+  );
+}
+
 function TabButton({ active, icon: Icon, title, text, onClick }) {
   return (
     <button className="tab-button" data-active={active} onClick={onClick}>
-      <Icon size={18} />
+      <span className="tab-icon"><Icon size={17} strokeWidth={2.2} /></span>
       <div>
         <strong>{title}</strong>
         <span>{text}</span>
@@ -580,12 +720,12 @@ function TabButton({ active, icon: Icon, title, text, onClick }) {
   );
 }
 
-function Checklist({ ok, text }) {
+function Checklist({ ok, text, onClick }) {
   return (
-    <div className="check-row" data-ok={ok}>
-      {ok ? <CheckCircle2 size={16} /> : <XCircle size={16} />}
-      {text}
-    </div>
+    <button className="check-row" data-ok={ok} onClick={onClick}>
+      <IconBadge icon={ok ? CheckCircle2 : XCircle} tone={ok ? "success" : "danger"} />
+      <span>{text}</span>
+    </button>
   );
 }
 
@@ -664,12 +804,13 @@ function AudienceProfileManager({ profiles, setProfiles, selectedIds, setSelecte
   return (
     <div className="audience-manager">
       <div className="audience-toolbar">
-        <button className="secondary" onClick={addProfile}>创建画像</button>
+        <button className="secondary" onClick={addProfile}><IconBadge icon={Plus} />创建画像</button>
         <label className="import-button">
+          <IconBadge icon={Upload} />
           导入
           <input type="file" accept="application/json,.json" onChange={importProfiles} />
         </label>
-        <button className="secondary" onClick={exportProfiles} disabled={!profiles.length}>导出</button>
+        <button className="secondary" onClick={exportProfiles} disabled={!profiles.length}><IconBadge icon={FileText} />导出</button>
       </div>
       {importError && <div className="inline-error">{importError}</div>}
 
@@ -718,7 +859,7 @@ function ObsPreview({ source, session, profile }) {
   return (
     <div className="obs-frame">
       <div className="obs-toolbar">
-        <span><Radio size={14} />预览</span>
+        <span><IconBadge icon={MonitorUp} />预览</span>
         <strong>1920 x 1080</strong>
       </div>
       <div className="obs-canvas">
@@ -756,7 +897,7 @@ function ObsPreview({ source, session, profile }) {
 function ReportMetric({ icon: Icon, label, value }) {
   return (
     <div className="report-metric">
-      <Icon size={18} />
+      <span className="metric-icon"><Icon size={18} strokeWidth={2.2} /></span>
       <span>{label}</span>
       <strong>{value}</strong>
     </div>
